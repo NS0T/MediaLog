@@ -181,8 +181,7 @@ body {
   margin-top: 8px;
   font-size: 28px;
 }
-.library-feedback,
-.library-state {
+.library-feedback {
   padding: 14px;
   color: rgba(255, 255, 255, 0.8);
   background: rgba(52, 52, 54, 0.78);
@@ -191,20 +190,11 @@ body {
 .library-feedback.is-error {
   color: #ffb0b0;
 }
-.library-state {
-  grid-column: 1 / -1;
-  text-align: center;
-}
 button:focus-visible,
 a:focus-visible,
 select:focus-visible,
 input:focus-visible,
 textarea:focus-visible,
-[role="button"]:focus-visible {
-  outline: 3px solid #f5c518;
-  outline-offset: 3px;
-}
-
 .media-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));

@@ -10,9 +10,6 @@ const openStats = document.getElementById("openStats");
 const statsPage = document.getElementById("statsPage");
 const statsContent = document.getElementById("statsContent");
 const closeStats = document.getElementById("closeStats");
-const importBackup = document.getElementById("importBackup");
-const importFile = document.getElementById("importFile");
-const libraryFeedback = document.getElementById("libraryFeedback");
 
 const discover = document.getElementById("discover");
 const discoverSearch = document.getElementById("discoverSearch");
@@ -51,29 +48,9 @@ let items = [];
 let activeType = "All";
 
 async function loadItems() {
-  showLibraryFeedback("Loading library...");
-  try {
-    const res = await fetch("/api/items");
-    if (!res.ok) throw new Error();
-    items = await res.json();
-    clearLibraryFeedback();
-    render();
-  } catch {
-    items = [];
-    showLibraryFeedback("Could not load your library. Try again.", true);
-    render();
-  }
-}
-
-function showLibraryFeedback(text, isError = false) {
-  libraryFeedback.textContent = text;
-  libraryFeedback.classList.toggle("is-error", isError);
-  libraryFeedback.hidden = false;
-}
-
-function clearLibraryFeedback() {
-  libraryFeedback.hidden = true;
-  libraryFeedback.textContent = "";
+  const res = await fetch("/api/items");
+  items = await res.json();
+  render();
 }
 
 function createCard(item) {
@@ -128,7 +105,6 @@ function createCard(item) {
 
 function render() {
   grid.querySelectorAll(".media-item").forEach((el) => el.remove());
-  grid.querySelectorAll(".library-state").forEach((el) => el.remove());
 
   const query = searchInput.value.trim().toLowerCase();
 
@@ -154,14 +130,6 @@ function render() {
       return new Date(b.createdAt) - new Date(a.createdAt);
     });
   visibleItems.forEach((item) => grid.appendChild(createCard(item)));
-  if (!visibleItems.length) {
-    const state = document.createElement("p");
-    state.className = "library-state";
-    state.textContent = items.length
-      ? "No items match your search and filters."
-      : "Your library is empty. Use Add to save your first item.";
-    grid.appendChild(state);
-  }
 }
 
 buttons.forEach((btn) => {
@@ -223,48 +191,14 @@ closeStats.addEventListener("click", () => {
   statsPage.hidden = true;
 });
 
-importBackup.addEventListener("click", () => importFile.click());
-importFile.addEventListener("change", async () => {
-  const [file] = importFile.files;
-  if (!file) return;
-  clearLibraryFeedback();
-  importBackup.disabled = true;
-  importBackup.textContent = "Importing...";
-  try {
-    const res = await fetch("/api/import", { method: "POST", body: file });
-    if (!res.ok) throw new Error();
-    const summary = await res.json();
-    await loadItems();
-    showLibraryFeedback(
-      `Import complete: ${summary.imported} added, ${summary.skipped} skipped.`,
-    );
-  } catch {
-    showLibraryFeedback(
-      "Could not import that JSON backup. Check the file and try again.",
-      true,
-    );
-  } finally {
-    importFile.value = "";
-    importBackup.disabled = false;
-    importBackup.textContent = "Import JSON";
-  }
-});
-
 let discoverTimer = null;
 let discoverRequest = 0;
 
-function showDiscoverMessage(text, canRetry = false) {
+function showDiscoverMessage(text) {
   const p = document.createElement("p");
   p.className = "discover-message";
   p.textContent = text;
-  if (canRetry) {
-    const retry = document.createElement("button");
-    retry.type = "button";
-    retry.className = "back-btn";
-    retry.textContent = "Try again";
-    retry.addEventListener("click", loadDiscover);
-    discoverContent.replaceChildren(p, retry);
-  } else discoverContent.replaceChildren(p);
+  discoverContent.replaceChildren(p);
 }
 
 function openDiscover() {
@@ -297,10 +231,7 @@ async function loadDiscover() {
     renderDiscover(data, q.length >= 2 ? q : "");
   } catch {
     if (requestId === discoverRequest) {
-      showDiscoverMessage(
-        "Could not load results. Check your connection and try again.",
-        true,
-      );
+      showDiscoverMessage("Could not load. Is the server running?");
     }
   }
 }
@@ -376,14 +307,6 @@ function renderDiscover(data, q) {
       note.className = "section-note";
       note.textContent = section.error || "Nothing new to show here.";
       wrap.appendChild(note);
-      if (section.error) {
-        const retry = document.createElement("button");
-        retry.type = "button";
-        retry.className = "back-btn";
-        retry.textContent = "Try again";
-        retry.addEventListener("click", loadDiscover);
-        wrap.appendChild(retry);
-      }
     } else {
       const row = document.createElement("div");
       row.className = "pick-row";
@@ -445,7 +368,6 @@ function openRate(type, item, card) {
   setRating(3);
 
   rateModal.hidden = false;
-  cancelRate.focus();
 }
 
 function closeRate() {
@@ -542,7 +464,6 @@ function openDetail(item) {
   detailError.hidden = true;
   setDetailRating(item.rating ?? 0);
   detailModal.hidden = false;
-  cancelDetail.focus();
 }
 
 function closeDetail() {
@@ -604,7 +525,6 @@ document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape") return;
   if (!detailModal.hidden) closeDetail();
   else if (!rateModal.hidden) closeRate();
-  else if (!statsPage.hidden) statsPage.hidden = true;
   else if (!discover.hidden) closeDiscover();
 });
 
