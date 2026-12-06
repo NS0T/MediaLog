@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"os/signal"
 	"strconv"
 	"strings"
 	"sync"
@@ -64,6 +65,24 @@ type BackupItem struct {
 	CreatedAt   time.Time `json:"createdAt"`
 	UpdatedAt   time.Time `json:"updatedAt"`
 }
+
+type ImportSummary struct {
+	Imported int `json:"imported"`
+	Skipped  int `json:"skipped"`
+}
+
+type backupImportTx interface {
+	InsertBackupItem(context.Context, BackupItem) (bool, error)
+	Commit() error
+	Rollback() error
+}
+
+type backupImporter interface {
+	BeginBackupImport(context.Context) (backupImportTx, error)
+}
+
+type postgresBackupImporter struct{ db *sql.DB }
+type postgresBackupImportTx struct{ tx *sql.Tx }
 
 type CreateItemRequest struct {
 	Title      string   `json:"title"`
@@ -316,6 +335,151 @@ func writeCSVBackup(w http.ResponseWriter, items []BackupItem) error {
 	}
 	writer.Flush()
 	return writer.Error()
+}
+
+func validImportItem(item *BackupItem) bool {
+	item.Title = strings.TrimSpace(item.Title)
+	item.MediaType = strings.ToLower(strings.TrimSpace(item.MediaType))
+	item.Source = strings.ToLower(strings.TrimSpace(item.Source))
+	item.Status = strings.ToLower(strings.TrimSpace(item.Status))
+	if item.Notes != nil {
+		value := strings.TrimSpace(*item.Notes)
+		item.Notes = &value
+	}
+	if item.CoverURL != nil {
+		value := strings.TrimSpace(*item.CoverURL)
+		item.CoverURL = &value
+	}
+	if item.ExternalID != nil {
+		value := strings.TrimSpace(*item.ExternalID)
+		item.ExternalID = &value
+	}
+	if item.Title == "" || !isValidStatusForType(item.MediaType, item.Status) {
+		return false
+	}
+	if item.Rating != nil && (*item.Rating < 0 || *item.Rating > 5) {
+		return false
+	}
+	if item.ReleaseYear != nil && (*item.ReleaseYear < 1800 || *item.ReleaseYear > 2200) {
+		return false
+	}
+	switch item.Source {
+	case "igdb", "tmdb", "anilist", "manual":
+	default:
+		return false
+	}
+	if item.Source == "igdb" && (item.MediaType != "game" || item.ExternalID == nil || *item.ExternalID == "") {
+		return false
+	}
+	if item.Source == "anilist" && (item.MediaType != "anime" || item.ExternalID == nil || *item.ExternalID == "") {
+		return false
+	}
+	if item.Source == "tmdb" && ((item.MediaType != "movie" && item.MediaType != "series") || item.ExternalID == nil || *item.ExternalID == "") {
+		return false
+	}
+	return true
+}
+
+func (s postgresBackupImporter) BeginBackupImport(ctx context.Context) (backupImportTx, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	return postgresBackupImportTx{tx: tx}, nil
+}
+
+func (s postgresBackupImportTx) InsertBackupItem(ctx context.Context, item BackupItem) (bool, error) {
+	var rating any
+	if item.Rating != nil {
+		rating = *item.Rating
+	}
+	var cover, externalID, year, notes any
+	if item.CoverURL != nil && *item.CoverURL != "" {
+		cover = *item.CoverURL
+	}
+	if item.ExternalID != nil && *item.ExternalID != "" {
+		externalID = *item.ExternalID
+	}
+	if item.ReleaseYear != nil {
+		year = *item.ReleaseYear
+	}
+	if item.Notes != nil && *item.Notes != "" {
+		notes = *item.Notes
+	}
+	result, err := s.tx.ExecContext(ctx, `
+		INSERT INTO public.items (title, media_type, rating, cover_url, source, external_id, release_year, status, notes)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+		ON CONFLICT (source, external_id) DO NOTHING
+	`, item.Title, item.MediaType, rating, cover, item.Source, externalID, year, item.Status, notes)
+	if err != nil {
+		return false, err
+	}
+	count, err := result.RowsAffected()
+	return count > 0, err
+}
+
+func (s postgresBackupImportTx) Commit() error   { return s.tx.Commit() }
+func (s postgresBackupImportTx) Rollback() error { return s.tx.Rollback() }
+
+func importBackupHandler(importer backupImporter) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			w.Header().Set("Allow", "POST")
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 5<<20))
+		decoder.DisallowUnknownFields()
+		var items []BackupItem
+		if err := decoder.Decode(&items); err != nil {
+			http.Error(w, "Invalid backup file", http.StatusBadRequest)
+			return
+		}
+		if decoder.Decode(&struct{}{}) != io.EOF {
+			http.Error(w, "Invalid backup file", http.StatusBadRequest)
+			return
+		}
+		for index := range items {
+			if !validImportItem(&items[index]) {
+				http.Error(w, "Backup contains an invalid item", http.StatusBadRequest)
+				return
+			}
+		}
+		tx, err := importer.BeginBackupImport(r.Context())
+		if err != nil {
+			log.Println("Begin backup import:", err)
+			http.Error(w, "Could not import backup", http.StatusInternalServerError)
+			return
+		}
+		committed := false
+		defer func() {
+			if !committed {
+				_ = tx.Rollback()
+			}
+		}()
+		summary := ImportSummary{}
+		for _, item := range items {
+			inserted, err := tx.InsertBackupItem(r.Context(), item)
+			if err != nil {
+				log.Println("Import backup item:", err)
+				http.Error(w, "Could not import backup", http.StatusInternalServerError)
+				return
+			}
+			if inserted {
+				summary.Imported++
+			} else {
+				summary.Skipped++
+			}
+		}
+		if err := tx.Commit(); err != nil {
+			log.Println("Commit backup import:", err)
+			http.Error(w, "Could not import backup", http.StatusInternalServerError)
+			return
+		}
+		committed = true
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(summary)
+	}
 }
 
 func (s postgresItemUpdateStore) ItemType(ctx context.Context, id int64) (string, error) {
@@ -1030,6 +1194,17 @@ func discoverHandler(db *sql.DB) http.HandlerFunc {
 	return discoverHandlerWithProviders(db, environmentDiscoverProviders(), cachedDiscoverResults)
 }
 
+func newLocalServer(handler http.Handler) *http.Server {
+	return &http.Server{
+		Addr:              "127.0.0.1:8080",
+		Handler:           handler,
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       60 * time.Second,
+	}
+}
+
 func discoverHandlerWithProviders(
 	db *sql.DB,
 	providers discoverProviders,
@@ -1224,6 +1399,7 @@ func main() {
 			log.Println("Write backup:", writeErr)
 		}
 	})
+	mux.HandleFunc("/api/import", importBackupHandler(postgresBackupImporter{db: db}))
 
 	mux.HandleFunc("/api/items", func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method {
@@ -1472,7 +1648,23 @@ func main() {
 	})
 
 	mux.HandleFunc("/api/discover", discoverHandler(db))
+	mux.Handle("/", http.FileServer(http.Dir("../Frontend")))
+
+	server := newLocalServer(mux)
+	stop := make(chan os.Signal, 1)
+	signal.Notify(stop, os.Interrupt)
+	defer signal.Stop(stop)
+	go func() {
+		<-stop
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		if err := server.Shutdown(shutdownCtx); err != nil {
+			log.Println("Server shutdown:", err)
+		}
+	}()
 
 	log.Println("Database connected. Server running at http://localhost:8080")
-	log.Fatal(http.ListenAndServe(":8080", mux))
+	if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		log.Fatal("Server error:", err)
+	}
 }

@@ -130,15 +130,80 @@ body {
   margin: 52px auto;
 }
 
-.library-controls, .stats-grid { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 28px; }
-.library-controls label, .library-controls a, .library-controls button { color: #fff; font-size: 14px; }
-.library-controls select, .library-controls button, .library-controls a { padding: 9px; background: rgba(52,52,54,.78); border: 1px solid rgba(255,255,255,.16); border-radius: 8px; color: #fff; text-decoration: none; }
-.stats-page { position: fixed; inset: 0; z-index: 6; overflow-y: auto; background: rgba(32,32,34,.97); }
-.stats-page[hidden] { display: none; }
-.stats-page h1 { margin: 0; font-size: 22px; }
-.stats-grid { padding: 32px 42px; }
-.stats-card { min-width: 150px; padding: 20px; background: rgba(52,52,54,.78); border-radius: 12px; }
-.stats-card strong { display: block; margin-top: 8px; font-size: 28px; }
+.library-controls,
+.stats-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 28px;
+}
+.library-controls label,
+.library-controls a,
+.library-controls button {
+  color: #fff;
+  font-size: 14px;
+}
+.library-controls select,
+.library-controls button,
+.library-controls a {
+  padding: 9px;
+  background: rgba(52, 52, 54, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 8px;
+  color: #fff;
+  text-decoration: none;
+}
+.stats-page {
+  position: fixed;
+  inset: 0;
+  z-index: 6;
+  overflow-y: auto;
+  background: rgba(32, 32, 34, 0.97);
+}
+.stats-page[hidden] {
+  display: none;
+}
+.stats-page h1 {
+  margin: 0;
+  font-size: 22px;
+}
+.stats-grid {
+  padding: 32px 42px;
+}
+.stats-card {
+  min-width: 150px;
+  padding: 20px;
+  background: rgba(52, 52, 54, 0.78);
+  border-radius: 12px;
+}
+.stats-card strong {
+  display: block;
+  margin-top: 8px;
+  font-size: 28px;
+}
+.library-feedback,
+.library-state {
+  padding: 14px;
+  color: rgba(255, 255, 255, 0.8);
+  background: rgba(52, 52, 54, 0.78);
+  border-radius: 10px;
+}
+.library-feedback.is-error {
+  color: #ffb0b0;
+}
+.library-state {
+  grid-column: 1 / -1;
+  text-align: center;
+}
+button:focus-visible,
+a:focus-visible,
+select:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+[role="button"]:focus-visible {
+  outline: 3px solid #f5c518;
+  outline-offset: 3px;
+}
 
 .media-grid {
   display: grid;

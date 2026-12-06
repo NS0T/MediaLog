@@ -42,16 +42,73 @@
 
     <main class="content">
       <section class="library-controls" aria-label="Library filters">
-        <label>Type <select id="typeFilter"><option value="All">All</option><option value="Games">Games</option><option value="Anime">Anime</option><option value="Movies">Movies</option><option value="Series">Series</option></select></label>
-        <label>Status <select id="statusFilter"><option value="All">All</option><option value="planned">Planned</option><option value="playing">Playing</option><option value="watching">Watching</option><option value="completed">Completed</option><option value="dropped">Dropped</option><option value="on_hold">On hold</option></select></label>
-        <label>Minimum rating <select id="ratingFilter"><option value="0">Any</option><option value="1">1+</option><option value="2">2+</option><option value="3">3+</option><option value="4">4+</option><option value="5">5</option></select></label>
-        <label>Sort <select id="sortFilter"><option value="newest">Newest added</option><option value="oldest">Oldest added</option><option value="rating">Highest rating</option><option value="title">Title A–Z</option></select></label>
+        <label
+          >Type
+          <select id="typeFilter">
+            <option value="All">All</option>
+            <option value="Games">Games</option>
+            <option value="Anime">Anime</option>
+            <option value="Movies">Movies</option>
+            <option value="Series">Series</option>
+          </select></label
+        >
+        <label
+          >Status
+          <select id="statusFilter">
+            <option value="All">All</option>
+            <option value="planned">Planned</option>
+            <option value="playing">Playing</option>
+            <option value="watching">Watching</option>
+            <option value="completed">Completed</option>
+            <option value="dropped">Dropped</option>
+            <option value="on_hold">On hold</option>
+          </select></label
+        >
+        <label
+          >Minimum rating
+          <select id="ratingFilter">
+            <option value="0">Any</option>
+            <option value="1">1+</option>
+            <option value="2">2+</option>
+            <option value="3">3+</option>
+            <option value="4">4+</option>
+            <option value="5">5</option>
+          </select></label
+        >
+        <label
+          >Sort
+          <select id="sortFilter">
+            <option value="newest">Newest added</option>
+            <option value="oldest">Oldest added</option>
+            <option value="rating">Highest rating</option>
+            <option value="title">Title A–Z</option>
+          </select></label
+        >
         <button type="button" id="openStats">Statistics</button>
         <a href="/api/export?format=json">Export JSON</a>
         <a href="/api/export?format=csv">Export CSV</a>
+        <button type="button" id="importBackup">Import JSON</button>
+        <input
+          id="importFile"
+          type="file"
+          accept="application/json,.json"
+          hidden
+        />
       </section>
+      <p
+        class="library-feedback"
+        id="libraryFeedback"
+        role="status"
+        aria-live="polite"
+        hidden
+      ></p>
       <section class="media-grid" id="mediaGrid">
-        <button class="media-card add-card" id="addButton">
+        <button
+          type="button"
+          class="media-card add-card"
+          id="addButton"
+          aria-label="Add an item"
+        >
           <span class="add-icon">+</span>
           <span class="card-title">Add</span>
         </button>
@@ -80,11 +137,21 @@
     </div>
 
     <section class="stats-page" id="statsPage" hidden>
-      <header class="discover-bar"><button type="button" class="back-btn" id="closeStats">← Back</button><h1>Library statistics</h1></header>
+      <header class="discover-bar">
+        <button type="button" class="back-btn" id="closeStats">← Back</button>
+        <h1>Library statistics</h1>
+      </header>
       <div class="stats-grid" id="statsContent"></div>
     </section>
 
-    <div class="modal" id="rateModal" hidden>
+    <div
+      class="modal"
+      id="rateModal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="rateTitle"
+      hidden
+    >
       <form class="modal-box" id="rateForm">
         <div class="media-card preview-card">
           <img class="cover" id="rateCover" alt="" />
@@ -124,7 +191,14 @@
       </form>
     </div>
 
-    <div class="modal" id="detailModal" hidden>
+    <div
+      class="modal"
+      id="detailModal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="detailTitle"
+      hidden
+    >
       <form class="modal-box" id="detailForm">
         <div class="media-card preview-card">
           <img class="cover" id="detailCover" alt="" />

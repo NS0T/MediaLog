@@ -4,8 +4,10 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -18,6 +20,33 @@ type fakeItemUpdateStore struct {
 	updated     Item
 	updateCalls int
 	input       UpdateItemRequest
+}
+
+type fakeBackupImportTx struct {
+	results     []bool
+	insertErrAt int
+	inserts     int
+	committed   bool
+	rolledBack  bool
+}
+
+func (tx *fakeBackupImportTx) InsertBackupItem(_ context.Context, _ BackupItem) (bool, error) {
+	tx.inserts++
+	if tx.insertErrAt == tx.inserts {
+		return false, errors.New("insert failed")
+	}
+	return tx.results[tx.inserts-1], nil
+}
+func (tx *fakeBackupImportTx) Commit() error   { tx.committed = true; return nil }
+func (tx *fakeBackupImportTx) Rollback() error { tx.rolledBack = true; return nil }
+
+type fakeBackupImporter struct {
+	tx  *fakeBackupImportTx
+	err error
+}
+
+func (s fakeBackupImporter) BeginBackupImport(context.Context) (backupImportTx, error) {
+	return s.tx, s.err
 }
 
 func (s *fakeItemUpdateStore) ItemType(context.Context, int64) (string, error) {
@@ -298,5 +327,98 @@ func TestBackupWritersHeadersAndEmptyLibrary(t *testing.T) {
 	}
 	if csvResponse.Header().Get("Content-Type") != "text/csv; charset=utf-8" || !strings.HasPrefix(csvResponse.Body.String(), "id,title,media_type") {
 		t.Fatalf("unexpected CSV export: headers=%v body=%q", csvResponse.Header(), csvResponse.Body.String())
+	}
+}
+
+func TestImportBackupHandlerSuccessAndDuplicates(t *testing.T) {
+	tx := &fakeBackupImportTx{results: []bool{true, false}}
+	handler := importBackupHandler(fakeBackupImporter{tx: tx})
+	body := `[{"id":1,"title":"Hades","mediaType":"game","rating":4.5,"source":"igdb","externalId":"1","status":"playing","createdAt":"2026-01-01T00:00:00Z","updatedAt":"2026-01-01T00:00:00Z"},{"title":"Hades","mediaType":"game","source":"igdb","externalId":"1","status":"planned"}]`
+	request := httptest.NewRequest(http.MethodPost, "/api/import", strings.NewReader(body))
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	if response.Code != http.StatusOK || !tx.committed || tx.rolledBack {
+		t.Fatalf("status=%d committed=%t rollback=%t", response.Code, tx.committed, tx.rolledBack)
+	}
+	var summary ImportSummary
+	if err := json.NewDecoder(response.Body).Decode(&summary); err != nil {
+		t.Fatal(err)
+	}
+	if summary.Imported != 1 || summary.Skipped != 1 {
+		t.Fatalf("unexpected summary: %#v", summary)
+	}
+}
+
+func TestImportBackupHandlerRejectsInvalidFileAndRollsBackFailure(t *testing.T) {
+	t.Run("invalid", func(t *testing.T) {
+		response := httptest.NewRecorder()
+		importBackupHandler(fakeBackupImporter{}).ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/api/import", strings.NewReader(`[{"title":"Bad","mediaType":"game","source":"igdb","status":"playing"}]`)))
+		if response.Code != http.StatusBadRequest {
+			t.Fatalf("status = %d", response.Code)
+		}
+	})
+	t.Run("transaction failure", func(t *testing.T) {
+		tx := &fakeBackupImportTx{results: []bool{true, true}, insertErrAt: 2}
+		body := `[{"title":"A","mediaType":"game","source":"manual","status":"planned"},{"title":"B","mediaType":"game","source":"manual","status":"planned"}]`
+		response := httptest.NewRecorder()
+		importBackupHandler(fakeBackupImporter{tx: tx}).ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/api/import", strings.NewReader(body)))
+		if response.Code != http.StatusInternalServerError || !tx.rolledBack || tx.committed {
+			t.Fatalf("status=%d rollback=%t committed=%t", response.Code, tx.rolledBack, tx.committed)
+		}
+	})
+}
+
+func TestDiscoverHandlerRejectsInvalidType(t *testing.T) {
+	response := httptest.NewRecorder()
+	handler := discoverHandlerWithProviders(nil, discoverProviders{}, newDiscoverCache(time.Minute, 1))
+	handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/api/discover?type=books", nil))
+	if response.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want %d", response.Code, http.StatusBadRequest)
+	}
+}
+
+func TestImportHandlerUsesGenericFailureAndMethodValidation(t *testing.T) {
+	t.Run("method", func(t *testing.T) {
+		response := httptest.NewRecorder()
+		importBackupHandler(fakeBackupImporter{}).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/api/import", nil))
+		if response.Code != http.StatusMethodNotAllowed || response.Header().Get("Allow") != "POST" {
+			t.Fatalf("unexpected method response: %d %q", response.Code, response.Header().Get("Allow"))
+		}
+	})
+	t.Run("database error", func(t *testing.T) {
+		response := httptest.NewRecorder()
+		body := `[{"title":"A","mediaType":"game","source":"manual","status":"planned"}]`
+		importBackupHandler(fakeBackupImporter{err: errors.New("database connection details")}).ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/api/import", strings.NewReader(body)))
+		if response.Code != http.StatusInternalServerError || strings.Contains(response.Body.String(), "connection details") {
+			t.Fatalf("unexpected error response: %q", response.Body.String())
+		}
+	})
+}
+
+func TestInitialMigrationIsNonDestructiveAndRecorded(t *testing.T) {
+	contents, err := os.ReadFile("../db/migrations/001_initial_schema.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sql := string(contents)
+	for _, required := range []string{"CREATE TABLE IF NOT EXISTS schema_migrations", "CREATE TABLE IF NOT EXISTS items", "CREATE INDEX IF NOT EXISTS", "INSERT INTO schema_migrations", "ON CONFLICT (version) DO NOTHING"} {
+		if !strings.Contains(sql, required) {
+			t.Errorf("migration is missing %q", required)
+		}
+	}
+	for _, forbidden := range []string{"DROP TABLE", "TRUNCATE", "DELETE FROM"} {
+		if strings.Contains(sql, forbidden) {
+			t.Errorf("migration contains destructive statement %q", forbidden)
+		}
+	}
+}
+
+func TestLocalServerSecurityDefaults(t *testing.T) {
+	server := newLocalServer(http.NewServeMux())
+	if server.Addr != "127.0.0.1:8080" {
+		t.Fatalf("addr = %q", server.Addr)
+	}
+	if server.ReadHeaderTimeout <= 0 || server.ReadTimeout <= 0 || server.WriteTimeout <= 0 || server.IdleTimeout <= 0 {
+		t.Fatalf("server timeouts are not configured: %#v", server)
 	}
 }
