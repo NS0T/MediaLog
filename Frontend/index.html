@@ -49,6 +49,66 @@
       </section>
     </main>
 
+    <div class="discover" id="discover" hidden>
+      <header class="discover-bar">
+        <button type="button" class="back-btn" id="closeDiscover">
+          ← Back
+        </button>
+
+        <div class="search-container">
+          <span class="search-icon">⌕</span>
+
+          <input
+            id="discoverSearch"
+            type="search"
+            placeholder="Search for an anime, series, game, or movie to add..."
+            autocomplete="off"
+          />
+        </div>
+      </header>
+
+      <main class="discover-content" id="discoverContent"></main>
+
+    <div class="modal" id="rateModal" hidden>
+      <form class="modal-box" id="rateForm">
+        <div class="media-card preview-card">
+          <img class="cover" id="rateCover" alt="" />
+
+          <div class="info">
+            <h2 class="title" id="rateTitle"></h2>
+            <span
+              class="stars"
+              id="ratePreviewStars"
+              style="--rating: 3"
+            ></span>
+          </div>
+        </div>
+
+        <div class="modal-fields">
+          <h2 class="modal-title">Your rating</h2>
+          <p class="rate-sub" id="rateType"></p>
+
+          <div class="rating-field">
+            <span
+              class="stars stars-input"
+              id="rateStars"
+              style="--rating: 3"
+            ></span>
+            <span class="rating-value" id="rateValue">3 / 5</span>
+          </div>
+
+          <p class="form-error" id="rateError" hidden></p>
+
+          <div class="modal-actions">
+            <button type="button" id="cancelRate">Cancel</button>
+            <button type="submit" class="primary" id="saveRate">
+              Add to list
+            </button>
+          </div>
+        </div>
+      </form>
+    </div>
+
     <script src="script.js"></script>
   </body>
 </html>

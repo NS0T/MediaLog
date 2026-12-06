@@ -1,0 +1,150 @@
+
+# ==========================================
+# ENVIRONMENT VARIABLES & SECRETS
+# ==========================================
+
+.env
+.env.*
+**/.env
+**/.env.*
+!.env.example
+!**/.env.example
+
+# ==========================================
+# DEPENDENCIES
+# ==========================================
+
+node_modules/
+**/node_modules/
+vendor/
+
+# ==========================================
+# BUILD OUTPUTS
+# ==========================================
+
+dist/
+build/
+out/
+.next/
+.nuxt/
+.output/
+.svelte-kit/
+.vercel/
+.netlify/
+coverage/
+
+# ==========================================
+# LOG FILES
+# ==========================================
+
+*.log
+logs/
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+# ==========================================
+# CACHE
+# ==========================================
+
+.cache/
+.parcel-cache/
+.eslintcache
+.stylelintcache
+.turbo/
+.vite/
+.temp/
+.tmp/
+
+# ==========================================
+# EDITORS & IDEs
+# ==========================================
+
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+
+.idea/
+*.swp
+*.swo
+*.swn
+*~
+.DS_Store
+
+# ==========================================
+# OPERATING SYSTEM
+# ==========================================
+
+.DS_Store
+.AppleDouble
+.LSOverride
+Thumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+.Spotlight-V100/
+.Trashes/
+
+# ==========================================
+# TESTING
+# ==========================================
+
+coverage/
+.nyc_output/
+playwright-report/
+test-results/
+cypress/videos/
+cypress/screenshots/
+
+# ==========================================
+# TYPESCRIPT
+# ==========================================
+
+*.tsbuildinfo
+
+# ==========================================
+# PYTHON (IF APPLICABLE)
+# ==========================================
+
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+ENV/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# ==========================================
+# DATABASE & LOCAL DATA
+# ==========================================
+
+*.sqlite
+*.sqlite3
+*.db
+*.db-journal
+
+# ==========================================
+# DEPLOYMENT
+# ==========================================
+
+.vercel/
+.netlify/
+.firebase/
+.serverless/
+
+# ==========================================
+# MISCELLANEOUS
+# ==========================================
+
+*.bak
+*.tmp
+*.temp
+*.orig
+*.rej
+*.stackdump
+
+
+
+# Before you talk, YES I USED AI TO WRITE THIS IM NOT GONNA WRITE .GITINGORE FILE I CAN DO SO MUCH IN THIS TIME
