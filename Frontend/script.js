@@ -2,6 +2,14 @@ const grid = document.getElementById("mediaGrid");
 const searchInput = document.getElementById("searchInput");
 const buttons = document.querySelectorAll(".category-button");
 const addButton = document.getElementById("addButton");
+const typeFilter = document.getElementById("typeFilter");
+const statusFilter = document.getElementById("statusFilter");
+const ratingFilter = document.getElementById("ratingFilter");
+const sortFilter = document.getElementById("sortFilter");
+const openStats = document.getElementById("openStats");
+const statsPage = document.getElementById("statsPage");
+const statsContent = document.getElementById("statsContent");
+const closeStats = document.getElementById("closeStats");
 
 const discover = document.getElementById("discover");
 const discoverSearch = document.getElementById("discoverSearch");
@@ -20,6 +28,20 @@ const rateError = document.getElementById("rateError");
 const saveRate = document.getElementById("saveRate");
 const cancelRate = document.getElementById("cancelRate");
 
+const detailModal = document.getElementById("detailModal");
+const detailForm = document.getElementById("detailForm");
+const detailCover = document.getElementById("detailCover");
+const detailTitle = document.getElementById("detailTitle");
+const detailType = document.getElementById("detailType");
+const detailPreviewStars = document.getElementById("detailPreviewStars");
+const detailStars = document.getElementById("detailStars");
+const detailValue = document.getElementById("detailValue");
+const detailStatus = document.getElementById("detailStatus");
+const detailNotes = document.getElementById("detailNotes");
+const detailError = document.getElementById("detailError");
+const saveDetail = document.getElementById("saveDetail");
+const cancelDetail = document.getElementById("cancelDetail");
+
 const SECTION_ORDER = ["Anime", "Movies", "Series", "Games"];
 
 let items = [];
@@ -34,6 +56,16 @@ async function loadItems() {
 function createCard(item) {
   const card = document.createElement("article");
   card.className = "media-card media-item";
+  card.tabIndex = 0;
+  card.setAttribute("role", "button");
+  card.setAttribute("aria-label", `View details for ${item.title}`);
+  card.addEventListener("click", () => openDetail(item));
+  card.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      openDetail(item);
+    }
+  });
 
   if (item.cover) {
     const img = document.createElement("img");
@@ -60,7 +92,8 @@ function createCard(item) {
   del.className = "delete-btn";
   del.textContent = "×";
   del.title = "Delete";
-  del.addEventListener("click", async () => {
+  del.addEventListener("click", async (e) => {
+    e.stopPropagation();
     if (!confirm(`Delete "${item.title}"?`)) return;
     await fetch(`/api/items/${item.id}`, { method: "DELETE" });
     loadItems();
@@ -75,10 +108,19 @@ function render() {
 
   const query = searchInput.value.trim().toLowerCase();
 
-  items
+  const minimumRating = Number(ratingFilter.value);
+  const visibleItems = items
     .filter((item) => activeType === "All" || item.type === activeType)
+    .filter((item) => statusFilter.value === "All" || item.status === statusFilter.value)
+    .filter((item) => minimumRating === 0 || (item.rating != null && item.rating >= minimumRating))
     .filter((item) => item.title.toLowerCase().includes(query))
-    .forEach((item) => grid.appendChild(createCard(item)));
+    .sort((a, b) => {
+      if (sortFilter.value === "oldest") return new Date(a.createdAt) - new Date(b.createdAt);
+      if (sortFilter.value === "rating") return (b.rating ?? -1) - (a.rating ?? -1);
+      if (sortFilter.value === "title") return a.title.localeCompare(b.title);
+      return new Date(b.createdAt) - new Date(a.createdAt);
+    });
+  visibleItems.forEach((item) => grid.appendChild(createCard(item)));
 }
 
 buttons.forEach((btn) => {
@@ -86,11 +128,45 @@ buttons.forEach((btn) => {
     buttons.forEach((b) => b.classList.remove("active"));
     btn.classList.add("active");
     activeType = btn.dataset.type;
+    typeFilter.value = activeType;
     render();
   });
 });
 
 searchInput.addEventListener("input", render);
+typeFilter.addEventListener("change", () => {
+  activeType = typeFilter.value;
+  buttons.forEach((button) => button.classList.toggle("active", button.dataset.type === activeType));
+  render();
+});
+statusFilter.addEventListener("change", render);
+ratingFilter.addEventListener("change", render);
+sortFilter.addEventListener("change", render);
+
+function showStatsCard(label, value) {
+  const card = document.createElement("article");
+  card.className = "stats-card";
+  const title = document.createElement("span");
+  title.textContent = label;
+  const number = document.createElement("strong");
+  number.textContent = value;
+  card.append(title, number);
+  statsContent.appendChild(card);
+}
+
+openStats.addEventListener("click", async () => {
+  statsContent.replaceChildren();
+  statsPage.hidden = false;
+  try {
+    const res = await fetch("/api/stats");
+    if (!res.ok) throw new Error();
+    const stats = await res.json();
+    [["Games", stats.games], ["Anime", stats.anime], ["Movies", stats.movies], ["Series", stats.series], ["Completed", stats.completed], ["Planned", stats.planned], ["In progress", stats.inProgress], ["Dropped", stats.dropped], ["Average rating", stats.averageRating ?? "—"]].forEach(([label, value]) => showStatsCard(label, value));
+  } catch {
+    showStatsCard("Statistics", "Could not load");
+  }
+});
+closeStats.addEventListener("click", () => { statsPage.hidden = true; });
 
 let discoverTimer = null;
 let discoverRequest = 0;
@@ -122,9 +198,9 @@ async function loadDiscover() {
   showDiscoverMessage("Loading...");
 
   try {
-    const res = await fetch(
-      "/api/discover" + (q.length >= 2 ? `?q=${encodeURIComponent(q)}` : ""),
-    );
+    const params = new URLSearchParams({ type: activeType });
+    if (q.length >= 2) params.set("q", q);
+    const res = await fetch(`/api/discover?${params}`);
     if (!res.ok) throw new Error("Request failed");
 
     const data = await res.json();
@@ -322,9 +398,108 @@ rateForm.addEventListener("submit", async (e) => {
   }
 });
 
+let detailPending = null;
+let detailRating = 3;
+
+function statusesForType(type) {
+  return type === "Games"
+    ? ["planned", "playing", "completed", "dropped", "on_hold"]
+    : ["planned", "watching", "completed", "dropped", "on_hold"];
+}
+
+function setDetailRating(value) {
+  detailRating = value;
+  detailStars.style.setProperty("--rating", value);
+  detailPreviewStars.style.setProperty("--rating", value);
+  detailValue.textContent = `${value} / 5`;
+}
+
+function detailRatingFromEvent(e) {
+  const rect = detailStars.getBoundingClientRect();
+  const ratio = (e.clientX - rect.left) / rect.width;
+  return Math.min(5, Math.max(0.5, Math.ceil(ratio * 10) / 2));
+}
+
+function openDetail(item) {
+  detailPending = item;
+  detailCover.src = item.cover;
+  detailCover.alt = item.title;
+  detailTitle.textContent = item.title;
+  detailType.textContent = item.type;
+  detailNotes.value = item.notes || "";
+  detailStatus.replaceChildren();
+
+  statusesForType(item.type).forEach((status) => {
+    const option = document.createElement("option");
+    option.value = status;
+    option.textContent = status.replace("_", " ");
+    option.selected = status === item.status;
+    detailStatus.appendChild(option);
+  });
+
+  if (!detailStatus.value) detailStatus.value = "planned";
+  detailError.hidden = true;
+  setDetailRating(item.rating ?? 0);
+  detailModal.hidden = false;
+}
+
+function closeDetail() {
+  detailModal.hidden = true;
+  detailPending = null;
+}
+
+detailStars.addEventListener("mousemove", (e) => {
+  detailStars.style.setProperty("--rating", detailRatingFromEvent(e));
+});
+
+detailStars.addEventListener("mouseleave", () => {
+  detailStars.style.setProperty("--rating", detailRating);
+});
+
+detailStars.addEventListener("click", (e) => setDetailRating(detailRatingFromEvent(e)));
+
+cancelDetail.addEventListener("click", closeDetail);
+
+detailModal.addEventListener("click", (e) => {
+  if (e.target === detailModal) closeDetail();
+});
+
+detailForm.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  if (!detailPending) return;
+
+  saveDetail.disabled = true;
+  saveDetail.textContent = "Saving...";
+  detailError.hidden = true;
+
+  try {
+    const res = await fetch(`/api/items/${detailPending.id}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        rating: detailRating,
+        status: detailStatus.value,
+        notes: detailNotes.value,
+      }),
+    });
+    if (!res.ok) throw new Error("Could not save changes. Try again.");
+
+    await res.json();
+    closeDetail();
+    await loadItems();
+  } catch (err) {
+    detailError.textContent = err.message;
+    detailError.hidden = false;
+  } finally {
+    saveDetail.disabled = false;
+    saveDetail.textContent = "Save changes";
+  }
+});
+
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape") return;
-  if (!rateModal.hidden) closeRate();
+  if (!detailModal.hidden) closeDetail();
+  else if (!rateModal.hidden) closeRate();
   else if (!discover.hidden) closeDiscover();
 });
 
