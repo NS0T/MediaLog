@@ -15,7 +15,7 @@ if (-not (Get-Command go -ErrorAction SilentlyContinue)) {
 
 Push-Location $backendDir
 try {
-    Write-Host "Starting GMAdb at http://localhost:8080"
+    Write-Host "Starting MediaLog at http://localhost:8080"
     go run .
 }
 finally {

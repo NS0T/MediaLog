@@ -1,4 +1,4 @@
-module gmadb
+module medialog
 
 go 1.27.1
 

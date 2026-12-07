@@ -303,13 +303,13 @@ func calculateStats(rows []statsRow) LibraryStats {
 
 func writeJSONBackup(w http.ResponseWriter, items []BackupItem) error {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.Header().Set("Content-Disposition", `attachment; filename="gmadb-backup.json"`)
+	w.Header().Set("Content-Disposition", `attachment; filename="medialog-backup.json"`)
 	return json.NewEncoder(w).Encode(items)
 }
 
 func writeCSVBackup(w http.ResponseWriter, items []BackupItem) error {
 	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
-	w.Header().Set("Content-Disposition", `attachment; filename="gmadb-backup.csv"`)
+	w.Header().Set("Content-Disposition", `attachment; filename="medialog-backup.csv"`)
 	writer := csv.NewWriter(w)
 	if err := writer.Write([]string{"id", "title", "media_type", "rating", "cover_url", "source", "external_id", "release_year", "status", "notes", "created_at", "updated_at"}); err != nil {
 		return err
