@@ -10,9 +10,9 @@
 
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 
-    <title>GMAdb</title>
+    <title>MediaLog</title>
 
-    <link rel="icon" type="image/svg+xml" href="assets/cd-player-white.svg" />
+    <link rel="icon" type="image/svg+xml" href="assets/cd-player.svg" />
 
     <link rel="stylesheet" href="style.css" />
   </head>
@@ -166,40 +166,42 @@
           </div>
         </div>
 
-        <div class="modal-fields">
-          <h2 class="modal-title">Your rating</h2>
-          <p class="rate-sub" id="rateType"></p>
+      <div class="modal-fields">
+        <h2 class="modal-title">Add to your library</h2>
+        <p class="rate-sub" id="rateType"></p>
 
-          <div class="rating-field">
-            <span
-              class="stars stars-input"
-              id="rateStars"
-              style="--rating: 3"
-            ></span>
-            <span class="rating-value" id="rateValue">3 / 5</span>
-          </div>
-
-          <label class="detail-label">
-            Status
-            <select id="addStatus" required></select>
-          </label>
-          <label class="detail-label">
-            Notes
-            <textarea
-              id="addNotes"
-              rows="4"
-              placeholder="Add a note about this title..."
-          </label>
-
-          <p class="form-error" id="rateError" hidden></p>
-
-          <div class="modal-actions">
-            <button type="button" id="cancelRate">Cancel</button>
-            <button type="submit" class="primary" id="saveRate">
-              Add to list
-            </button>
-          </div>
+        <div class="rating-field">
+          <span
+            class="stars stars-input"
+            id="rateStars"
+            style="--rating: 3"
+          ></span>
+          <span class="rating-value" id="rateValue">3 / 5</span>
         </div>
+
+        <label class="detail-label">
+          Status
+          <select id="addStatus" required></select>
+        </label>
+
+        <label class="detail-label">
+          Notes
+          <textarea
+            id="addNotes"
+            rows="4"
+            placeholder="Add a note about this title..."
+          ></textarea>
+        </label>
+
+        <p class="form-error" id="rateError" hidden></p>
+
+        <div class="modal-actions">
+          <button type="button" id="cancelRate">Cancel</button>
+          <button type="submit" class="primary" id="saveRate">
+            Add to list
+          </button>
+        </div>
+      </div>
       </form>
     </div>
 
