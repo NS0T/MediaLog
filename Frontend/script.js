@@ -10,6 +10,9 @@ const openStats = document.getElementById("openStats");
 const statsPage = document.getElementById("statsPage");
 const statsContent = document.getElementById("statsContent");
 const closeStats = document.getElementById("closeStats");
+const importBackup = document.getElementById("importBackup");
+const importFile = document.getElementById("importFile");
+const libraryFeedback = document.getElementById("libraryFeedback");
 
 const discover = document.getElementById("discover");
 const discoverSearch = document.getElementById("discoverSearch");
@@ -48,6 +51,87 @@ const SECTION_ORDER = ["Anime", "Movies", "Series", "Games"];
 
 let items = [];
 let activeType = "All";
+let deleteDialog;
+let deleteToastTimer;
+
+function askDelete(itemTitle){
+  if(!deleteDialog){
+    const overlay = document.createElement("div");
+    overlay.className= "delete-confirm-model";
+    overlay.hidden = true;
+    overlay.innerHTML = `
+     <section class="delete-confirm-dialog" role="alertdialog" aria-modal="true"
+        aria-labelledby="deleteConfirmTitle" aria-describedby="deleteConfirmDescription">
+        <span class="delete-confirm-icon" aria-hidden="true"></span>
+        <h2 class="delete-confirm-title" id="deleteConfirmTitle"></h2>
+        <p class="delete-confirm-description" id="deleteConfirmDescription">
+          This will remove it from your MediaLog library. You can't undo this action.
+        </p>
+        <div class="delete-confirm-actions">
+          <button type="button" data-cancel>Keep item</button>
+          <button type="button" class="delete-confirm-danger" data-confirm>Delete item</button>
+        </div>
+      </section>
+    `;
+    document.body.appendChild(overlay);
+    deleteDialog = {
+      overlay,
+      title: overlay.querySelector("#deleteConfirmTitle"),
+      cancel: overlay.querySelector("[data-cancel]"),
+      confirm: overlay.querySelector("[data-confirm]"),
+    };
+  }
+
+  const { overlay, title, cancel, confirm } = deleteDialog;
+  title.textContent = `Delete "${itemTitle}"?`;
+  overlay.hidden = false;
+  document.body.style.overflow = "hidden";
+
+  return new Promise((resolve) => {
+    function finish(approve){
+      overlay.hidden = true;
+      document.body.style.overflow = "";
+      document.removeEventListener("keydown", onKeyDown);
+      cancel.onclick = null;
+      confirm.onclick = null;
+      overlay.onclick = null;
+      resolve(approve);
+    }
+
+    function onKeyDown(event){
+      if (event.key === "Escape") finish(false);
+    }
+
+    cancel.onclick = () => finish(false);
+    confirm.onclick = () => finish(true);
+    overlay.onclick = (event) => {
+      if (event.target === overlay) finish(false);
+    };
+    document.addEventListener("keydown", onKeyDown);
+    cancel.focus();
+  });
+}
+
+function showDeleteToast(message, isError = false){
+  let toast = document.getElementById("deleteToast");
+  if (!toast){
+    toast = document.createElement("div")
+    toast.id = "deleteToast";
+    toast.className = "delete-toast";
+    toast.hidden = true;
+    document.body.appendChild(toast);
+  }
+
+  toast.textContent = message;
+  toast.classList.toggle("is-error", isError);
+  toast.setAttribute("role", isError ? "alert" : "status");
+  toast.hidden = false;
+
+  clearTimeout(deleteToastTimer);
+  deleteToastTimer = setTimeout(() => {
+    toast.hidden = true;
+  }, 3600);
+}
 
 async function loadItems() {
   const res = await fetch("/api/items");
@@ -94,13 +178,21 @@ function createCard(item) {
   del.className = "delete-btn";
   del.textContent = "×";
   del.title = "Delete";
-  del.addEventListener("click", async (e) => {
-    e.stopPropagation();
-    if (!confirm(`Delete "${item.title}"?`)) return;
-    await fetch(`/api/items/${item.id}`, { method: "DELETE" });
-    loadItems();
-  });
+del.addEventListener("click", async (e) => {
+  e.stopPropagation();
 
+  if (!(await askDelete(item.title))) return;
+
+  try {
+    const response = await fetch(`/api/items/${item.id}`, { method: "DELETE" });
+    if (!response.ok) throw new Error();
+
+    await loadItems();
+    showDeleteToast(`“${item.title}” was removed from your library.`);
+  } catch {
+    showDeleteToast("Could not delete this item. Please try again.", true);
+  }
+});
   card.append(info, del);
   return card;
 }
@@ -183,7 +275,12 @@ openStats.addEventListener("click", async () => {
       ["Planned", stats.planned],
       ["In progress", stats.inProgress],
       ["Dropped", stats.dropped],
-      ["Average rating", stats.averageRating ?? "—"],
+      [
+        "Average rating",
+        Number.isFinite(stats.averageRating)
+          ? stats.averageRating.toFixed(2)
+          : "—",
+      ],
     ].forEach(([label, value]) => showStatsCard(label, value));
   } catch {
     showStatsCard("Statistics", "Could not load");
@@ -191,6 +288,40 @@ openStats.addEventListener("click", async () => {
 });
 closeStats.addEventListener("click", () => {
   statsPage.hidden = true;
+});
+
+function showLibraryFeedback(message, isError = false) {
+  libraryFeedback.textContent = message;
+  libraryFeedback.classList.toggle("is-error", isError);
+  libraryFeedback.hidden = false;
+}
+
+importBackup.addEventListener("click", () => importFile.click());
+importFile.addEventListener("change", async () => {
+  const file = importFile.files[0];
+  if (!file) return;
+
+  try {
+    const response = await fetch("/api/import", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: await file.text(),
+    });
+    if (!response.ok) {
+      const message = await response.text();
+      throw new Error(message || "Could not import this JSON file.");
+    }
+
+    const summary = await response.json();
+    await loadItems();
+    showLibraryFeedback(
+      `Import complete: ${summary.imported} added, ${summary.skipped} already in your library.`,
+    );
+  } catch (error) {
+    showLibraryFeedback(error.message || "Could not import this JSON file.", true);
+  } finally {
+    importFile.value = "";
+  }
 });
 
 let discoverTimer = null;
@@ -409,7 +540,7 @@ rateForm.addEventListener("submit", async (e) => {
         type: pending.type,
         rating: currentRating,
         status: addStatus.value,
-        noes: addNotes.value.trim(),
+        notes: addNotes.value.trim(),
         coverUrl: pending.item.cover,
         source: pending.item.source,
         externalId: pending.item.externalId,
