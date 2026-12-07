@@ -91,6 +91,8 @@ type CreateItemRequest struct {
 	CoverURL   string   `json:"coverUrl"`
 	Source     string   `json:"source"`
 	ExternalID string   `json:"externalId"`
+	Status     string   `json:"status"`
+	Notes      string   `json:"notes"`
 }
 
 type UpdateItemRequest struct {
@@ -1196,7 +1198,7 @@ func discoverHandler(db *sql.DB) http.HandlerFunc {
 
 func newLocalServer(handler http.Handler) *http.Server {
 	return &http.Server{
-		Addr:              "127.0.0.1:8080",
+		Addr:              "0.0.0.0:8080",
 		Handler:           handler,
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
@@ -1500,6 +1502,16 @@ func main() {
 				return
 			}
 
+			input.Status = strings.ToLower(strings.TrimSpace(input.Status))
+			if input.Status == "" {
+				input.Status = "completed"
+			}
+			if !isValidStatusForType(mediaType, input.Status) {
+				http.Error(w, "invalid status for item type", http.StatusBadRequest)
+				return
+			}
+			input.Notes = strings.TrimSpace(input.Notes)
+
 			input.Source = strings.ToLower(strings.TrimSpace(input.Source))
 			if input.Source == "" {
 				input.Source = "manual"
@@ -1552,9 +1564,9 @@ func main() {
 			var id int64
 			err := db.QueryRowContext(r.Context(), `
 				INSERT INTO public.items
-					(title, media_type, rating, cover_url, source, external_id)
+					(title, media_type, rating, cover_url, source, external_id, status, notes)
 				VALUES
-					($1, $2, $3, NULLIF($4, ''), $5, $6)
+					($1, $2, $3, NULLIF($4, ''), $5, $6, $7, NULLIF($8, ''))
 				RETURNING id
 			`,
 				input.Title,
@@ -1563,6 +1575,8 @@ func main() {
 				strings.TrimSpace(input.CoverURL),
 				input.Source,
 				externalID,
+				input.Status,
+				input.Notes,
 			).Scan(&id)
 
 			if err != nil {
@@ -1583,6 +1597,8 @@ func main() {
 				Type:   typeForFrontend(mediaType),
 				Rating: input.Rating,
 				Cover:  strings.TrimSpace(input.CoverURL),
+				Status: input.Status,
+				Notes:  input.Notes,
 			}
 
 			w.Header().Set("Content-Type", "application/json")

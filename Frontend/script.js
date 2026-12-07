@@ -24,6 +24,8 @@ const rateType = document.getElementById("rateType");
 const rateStars = document.getElementById("rateStars");
 const ratePreviewStars = document.getElementById("ratePreviewStars");
 const rateValue = document.getElementById("rateValue");
+const addStatus = document.getElementById("addStatus");
+const addNotes = document.getElementById("addNotes");
 const rateError = document.getElementById("rateError");
 const saveRate = document.getElementById("saveRate");
 const cancelRate = document.getElementById("cancelRate");
@@ -367,6 +369,15 @@ function openRate(type, item, card) {
   rateError.hidden = true;
   setRating(3);
 
+  addStatus.replaceChildren();
+  statusesForType(type).forEach((status) => {
+    const option = document.createElement("option");
+    option.value = status;
+    option.textContent = status.replace("_", " ");
+    option.selected = status === "completed";
+    addStatus.appendChild(option);
+  });
+  addNotes.value = "";
   rateModal.hidden = false;
 }
 
@@ -397,6 +408,8 @@ rateForm.addEventListener("submit", async (e) => {
         title: pending.item.title,
         type: pending.type,
         rating: currentRating,
+        status: addStatus.value,
+        noes: addNotes.value.trim(),
         coverUrl: pending.item.cover,
         source: pending.item.source,
         externalId: pending.item.externalId,
@@ -450,17 +463,19 @@ function openDetail(item) {
   detailTitle.textContent = item.title;
   detailType.textContent = item.type;
   detailNotes.value = item.notes || "";
-  detailStatus.replaceChildren();
+detailStatus.replaceChildren();
 
-  statusesForType(item.type).forEach((status) => {
-    const option = document.createElement("option");
-    option.value = status;
-    option.textContent = status.replace("_", " ");
-    option.selected = status === item.status;
-    detailStatus.appendChild(option);
-  });
+const defaultStatus = item.status || "completed";
 
-  if (!detailStatus.value) detailStatus.value = "planned";
+statusesForType(item.type).forEach((status) => {
+  const option = document.createElement("option");
+  option.value = status;
+  option.textContent = status.replace("_", " ");
+  option.selected = status === defaultStatus;
+  detailStatus.appendChild(option);
+});
+
+  if (!detailStatus.value) detailStatus.value = "completed";
   detailError.hidden = true;
   setDetailRating(item.rating ?? 0);
   detailModal.hidden = false;
